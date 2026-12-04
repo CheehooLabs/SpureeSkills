@@ -82,6 +82,15 @@ these leaves them out:
 `sourceType` is only the response field. An unrecognized query parameter such
 as `sourceType=file` is ignored without an error, so the search runs unfiltered.
 
+**Questions about time.** Relevance order does not consider dates. For the
+newest or oldest match ("the latest note about X"), sort with
+`sortBy=createdAt` and `sortOrder=desc` for newest first or `asc` for oldest
+first. For a named period ("last week's meeting notes"), filter with
+`createdAfter` and `createdBefore` (timestamps with a timezone). Keep relevance
+order for other questions. The creation date is when the item was first saved
+in Spuree, not a date written inside it. In a URL, write a timezone offset's
+`+` as `%2B`, or use `Z`.
+
 **Response:** `{ "data": [...], "count": N, "cursor": "<opaque token or null>" }`
 
 Continue pagination whenever `cursor` is non-null, even when `count` is smaller
@@ -180,6 +189,14 @@ curl "https://data.spuree.com/api/v1/search?q=hero&type=file" \
 
 # Search file names for an exact analyzed phrase, restricted to one project
 curl "https://data.spuree.com/api/v1/search?q=quarterly%20report&type=file&searchIn=name&matchMode=phrase&projectId=...&format=txt,md&limit=50" \
+  -H "Authorization: Bearer $SPUREE_ACCESS_TOKEN"
+
+# Newest match first
+curl "https://data.spuree.com/api/v1/search?q=pricing&type=file&sortBy=createdAt&sortOrder=desc" \
+  -H "Authorization: Bearer $SPUREE_ACCESS_TOKEN"
+
+# A named period, in relevance order
+curl "https://data.spuree.com/api/v1/search?q=meeting%20notes&type=file&createdAfter=2026-06-01T00:00:00Z&createdBefore=2026-06-07T23:59:59Z" \
   -H "Authorization: Bearer $SPUREE_ACCESS_TOKEN"
 
 # Next result page: replay the original query and corpus-shaping parameters
