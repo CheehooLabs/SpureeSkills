@@ -531,14 +531,15 @@ function validateTimeQuestionGuidance(section, errors) {
     /Relevance\s+order\s+does\s+not\s+consider\s+dates/.test(paragraph),
     "file-management: search must say that relevance order does not consider dates",
   );
+  // Directions are checked as pairs, and the rule must be limited to the newest
+  // or oldest match, so swapped directions or "every question" fail.
   const sort = rule(/`sortBy=createdAt`/);
   addError(
     errors,
     sort !== undefined &&
-      /\bnewest\b/.test(sort) &&
-      /\boldest\b/.test(sort) &&
-      /`desc`|sortOrder=desc/.test(sort) &&
-      /`asc`|sortOrder=asc/.test(sort),
+      /\bnewest\s+or\s+oldest\b/.test(sort) &&
+      /\bdesc`?\s+for\s+newest\b/.test(sort) &&
+      /\basc`?\s+for\s+oldest\b/.test(sort),
     "file-management: search must tell agents to sort by createdAt, desc for newest first or asc for oldest first, for the newest or oldest match",
   );
   const period = rule(/`createdAfter`/);
@@ -552,7 +553,8 @@ function validateTimeQuestionGuidance(section, errors) {
   );
   addError(
     errors,
-    /Keep\s+relevance\s+order\s+for\s+other\s+questions/i.test(paragraph),
+    // A sentence must start with it, so "Do not keep relevance order…" fails.
+    sentences.some((sentence) => /^Keep\s+relevance\s+order\s+for\s+other\s+questions/.test(sentence)),
     "file-management: search must tell agents to keep relevance order for other questions",
   );
 

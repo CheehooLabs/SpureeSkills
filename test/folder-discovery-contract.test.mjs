@@ -357,18 +357,25 @@ test("rejects a period rule without its timezone clause", () => {
   );
 });
 
-test("rejects time guidance without the keep-relevance sentence", () => {
-  assert.deepEqual(
-    timeErrors(replaceOnce(documents.file, /Keep relevance\s+order for other questions\. /, "")),
-    [TIME_ERRORS.keep],
-  );
+test("rejects time guidance without, or reversing, the keep-relevance sentence", () => {
+  const keepSentence = /Keep relevance\s+order for other questions\. /;
+  for (const [name, replacement] of Object.entries({
+    removed: "",
+    reversed: "Do not keep relevance order for other questions. ",
+  })) {
+    assert.deepEqual(timeErrors(replaceOnce(documents.file, keepSentence, replacement)), [TIME_ERRORS.keep], name);
+  }
 });
 
-test("rejects a sort rule that says never, drops its condition, or names one direction", () => {
+test("rejects a sort rule that says never, drops its condition, covers every question, swaps or drops a direction", () => {
   const sortSentence = /For the\s+newest or oldest match[\s\S]*?for oldest\s+first\./;
   const replacements = {
     never: "Never use `sortBy=createdAt` with `sortOrder=desc` for the newest or `asc` for the oldest.",
     always: "Always sort with `sortBy=createdAt` and `sortOrder=desc` for newest first or `asc` for oldest first.",
+    "every question":
+      "For every question, sort with `sortBy=createdAt` and `sortOrder=desc` for newest first or `asc` for oldest first.",
+    "directions swapped":
+      "For the newest or oldest match, sort with `sortBy=createdAt` and `sortOrder=desc` for oldest first or `asc` for newest first.",
     "newest only": "For the newest match, sort with `sortBy=createdAt` and `sortOrder=desc`.",
   };
   for (const [name, replacement] of Object.entries(replacements)) {
