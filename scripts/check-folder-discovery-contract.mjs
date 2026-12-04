@@ -675,6 +675,20 @@ function validateSearchContract(markdown, errors) {
   );
   addError(
     errors,
+    /Relevance order does not consider dates/.test(section) &&
+      /`sortBy=createdAt&sortOrder=desc`/.test(section) &&
+      /`createdAfter` \/\s+`createdBefore`/.test(section),
+    "file-management: search must tell agents to sort by createdAt and narrow by date for questions about time",
+  );
+  addError(
+    errors,
+    /\/api\/v1\/search\?q=[^"\s]+&sortBy=createdAt&sortOrder=desc&createdAfter=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"/.test(
+      section,
+    ),
+    "file-management: search must show a newest-first example with a timezone-qualified createdAfter",
+  );
+  addError(
+    errors,
     /Replay the original `q` and every corpus-shaping filter/.test(section) &&
       /malformed, tampered, or mismatched bound\s+cursor returns 422/.test(section) &&
       /permission scope changes, discard it and restart from page one with the same\s+query and filters; do not retry the rejected cursor/.test(

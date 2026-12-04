@@ -282,6 +282,27 @@ test("rejects a next-page example that changes the search corpus", () => {
   assert(result.includes("file-management: next-page example must replay type=file"));
 });
 
+test("rejects search copy without the questions-about-time guidance", () => {
+  const result = validateFolderDiscoveryContract(
+    changed("file", (markdown) =>
+      markdown
+        .replace(/\*\*Questions about time\.\*\*[\s\S]*?\(full timestamps with a timezone\)\.\n\n/, "")
+        .replace(/# Question about time:[^\n]*\ncurl [^\n]*\n[^\n]*\n\n/, ""),
+    ),
+  );
+  assert(result.includes("file-management: search must tell agents to sort by createdAt and narrow by date for questions about time"));
+  assert(result.includes("file-management: search must show a newest-first example with a timezone-qualified createdAfter"));
+});
+
+test("rejects a questions-about-time example whose createdAfter has no timezone", () => {
+  const result = validateFolderDiscoveryContract(
+    changed("file", (markdown) =>
+      markdown.replace("&createdAfter=2026-06-01T00:00:00Z", "&createdAfter=2026-06-01"),
+    ),
+  );
+  assert(result.includes("file-management: search must show a newest-first example with a timezone-qualified createdAfter"));
+});
+
 test("rejects missing short-page cursor continuation guidance", () => {
   const result = validateFolderDiscoveryContract(
     changed("file", (markdown) =>

@@ -82,6 +82,12 @@ these leaves them out:
 `sourceType` is only the response field. An unrecognized query parameter such
 as `sourceType=file` is ignored without an error, so the search runs unfiltered.
 
+**Questions about time.** Relevance order does not consider dates, so the
+newest match can rank last. For a question about time ("the latest note about
+X", "last week's meeting notes"), sort by creation date, newest first, with
+`sortBy=createdAt&sortOrder=desc`, and narrow with `createdAfter` /
+`createdBefore` (full timestamps with a timezone).
+
 **Response:** `{ "data": [...], "count": N, "cursor": "<opaque token or null>" }`
 
 Continue pagination whenever `cursor` is non-null, even when `count` is smaller
@@ -180,6 +186,10 @@ curl "https://data.spuree.com/api/v1/search?q=hero&type=file" \
 
 # Search file names for an exact analyzed phrase, restricted to one project
 curl "https://data.spuree.com/api/v1/search?q=quarterly%20report&type=file&searchIn=name&matchMode=phrase&projectId=...&format=txt,md&limit=50" \
+  -H "Authorization: Bearer $SPUREE_ACCESS_TOKEN"
+
+# Question about time: newest first, created on or after a given moment
+curl "https://data.spuree.com/api/v1/search?q=meeting%20notes&type=file&sortBy=createdAt&sortOrder=desc&createdAfter=2026-06-01T00:00:00Z" \
   -H "Authorization: Bearer $SPUREE_ACCESS_TOKEN"
 
 # Next result page: replay the original query and corpus-shaping parameters
