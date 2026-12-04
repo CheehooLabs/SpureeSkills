@@ -82,11 +82,14 @@ these leaves them out:
 `sourceType` is only the response field. An unrecognized query parameter such
 as `sourceType=file` is ignored without an error, so the search runs unfiltered.
 
-**Questions about time.** Relevance order does not consider dates, so the
-newest match can rank last. For a question about time ("the latest note about
-X", "last week's meeting notes"), sort by creation date, newest first, with
-`sortBy=createdAt&sortOrder=desc`, and narrow with `createdAfter` /
-`createdBefore` (full timestamps with a timezone).
+**Questions about time.** Relevance order does not consider dates. For the
+newest or oldest match ("the latest note about X"), sort with
+`sortBy=createdAt` and `sortOrder=desc` for newest first or `asc` for oldest
+first. For a named period ("last week's meeting notes"), filter with
+`createdAfter` and `createdBefore` (timestamps with a timezone). Keep relevance
+order for other questions. The creation date is when the item was first saved
+in Spuree, not a date written inside it. In a URL, write a timezone offset's
+`+` as `%2B`, or use `Z`.
 
 **Response:** `{ "data": [...], "count": N, "cursor": "<opaque token or null>" }`
 
@@ -188,8 +191,12 @@ curl "https://data.spuree.com/api/v1/search?q=hero&type=file" \
 curl "https://data.spuree.com/api/v1/search?q=quarterly%20report&type=file&searchIn=name&matchMode=phrase&projectId=...&format=txt,md&limit=50" \
   -H "Authorization: Bearer $SPUREE_ACCESS_TOKEN"
 
-# Question about time: newest first, created on or after a given moment
-curl "https://data.spuree.com/api/v1/search?q=meeting%20notes&type=file&sortBy=createdAt&sortOrder=desc&createdAfter=2026-06-01T00:00:00Z" \
+# Newest match first
+curl "https://data.spuree.com/api/v1/search?q=pricing&type=file&sortBy=createdAt&sortOrder=desc" \
+  -H "Authorization: Bearer $SPUREE_ACCESS_TOKEN"
+
+# A named period, in relevance order
+curl "https://data.spuree.com/api/v1/search?q=meeting%20notes&type=file&createdAfter=2026-06-01T00:00:00Z&createdBefore=2026-06-07T23:59:59Z" \
   -H "Authorization: Bearer $SPUREE_ACCESS_TOKEN"
 
 # Next result page: replay the original query and corpus-shaping parameters

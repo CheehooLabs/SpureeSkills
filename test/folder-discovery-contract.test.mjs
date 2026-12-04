@@ -282,25 +282,108 @@ test("rejects a next-page example that changes the search corpus", () => {
   assert(result.includes("file-management: next-page example must replay type=file"));
 });
 
+const TIME_ERRORS = Object.freeze({
+  relevance: "file-management: search must say that relevance order does not consider dates",
+  sort: "file-management: search must tell agents to sort by createdAt, desc for newest first or asc for oldest first, for the newest or oldest match",
+  period: "file-management: search must tell agents to filter a named period with createdAfter and createdBefore, with a timezone",
+  keep: "file-management: search must tell agents to keep relevance order for other questions",
+  sortExample: "file-management: search must show an example sorted by createdAt",
+  dateExample: "file-management: search must show a date-filter example whose timestamps carry a timezone (Z, %2B or - offset)",
+});
+const TIME_PARAGRAPH = /\*\*Questions about time\.\*\*[\s\S]*?\n\n/;
+
+// Replace text that must exist, so a probe can never pass by changing nothing.
+function replaceOnce(markdown, from, to) {
+  assert(typeof from === "string" ? markdown.includes(from) : from.test(markdown), `probe setup: ${from} not found`);
+  return markdown.replace(from, to);
+}
+
+function timeErrors(markdown) {
+  const errors = validateFolderDiscoveryContract({ ...documents, file: markdown });
+  return Object.values(TIME_ERRORS).filter((error) => errors.includes(error));
+}
+
+function rewrap(paragraph, width) {
+  const lines = [];
+  let line = "";
+  for (const word of paragraph.trim().split(/\s+/)) {
+    if (line && line.length + 1 + word.length > width) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = line ? `${line} ${word}` : word;
+    }
+  }
+  lines.push(line);
+  return `${lines.join("\n")}\n\n`;
+}
+
 test("rejects search copy without the questions-about-time guidance", () => {
-  const result = validateFolderDiscoveryContract(
-    changed("file", (markdown) =>
-      markdown
-        .replace(/\*\*Questions about time\.\*\*[\s\S]*?\(full timestamps with a timezone\)\.\n\n/, "")
-        .replace(/# Question about time:[^\n]*\ncurl [^\n]*\n[^\n]*\n\n/, ""),
-    ),
-  );
-  assert(result.includes("file-management: search must tell agents to sort by createdAt and narrow by date for questions about time"));
-  assert(result.includes("file-management: search must show a newest-first example with a timezone-qualified createdAfter"));
+  let markdown = replaceOnce(documents.file, TIME_PARAGRAPH, "");
+  markdown = replaceOnce(markdown, /# Newest match first\n[^\n]*\n[^\n]*\n\n/, "");
+  markdown = replaceOnce(markdown, /# A named period, in relevance order\n[^\n]*\n[^\n]*\n\n/, "");
+  assert.deepEqual(timeErrors(markdown), Object.values(TIME_ERRORS));
 });
 
-test("rejects a questions-about-time example whose createdAfter has no timezone", () => {
-  const result = validateFolderDiscoveryContract(
-    changed("file", (markdown) =>
-      markdown.replace("&createdAfter=2026-06-01T00:00:00Z", "&createdAfter=2026-06-01"),
-    ),
+test("accepts harmless rewordings of the questions-about-time guidance", () => {
+  const paragraph = documents.file.match(TIME_PARAGRAPH)[0];
+  const probes = {
+    "re-wrapped at 50 columns": (markdown) => replaceOnce(markdown, paragraph, rewrap(paragraph, 50)),
+    "re-wrapped at 100 columns": (markdown) => replaceOnce(markdown, paragraph, rewrap(paragraph, 100)),
+    "a slash between the filters": (markdown) =>
+      replaceOnce(markdown, "`createdAfter` and `createdBefore`", "`createdAfter` / `createdBefore`"),
+    "time zone as two words": (markdown) =>
+      replaceOnce(markdown, "(timestamps with a timezone)", "(timestamps with a time zone)"),
+    "sortOrder before sortBy": (markdown) =>
+      replaceOnce(markdown, "&sortBy=createdAt&sortOrder=desc\"", "&sortOrder=desc&sortBy=createdAt\""),
+    "a date filter added to the sort example": (markdown) =>
+      replaceOnce(markdown, "&sortBy=createdAt&sortOrder=desc\"", "&sortBy=createdAt&sortOrder=desc&createdAfter=2026-06-01T00:00:00Z\""),
+    "milliseconds, an encoded + offset and a - offset": (markdown) =>
+      replaceOnce(
+        replaceOnce(markdown, "createdAfter=2026-06-01T00:00:00Z", "createdAfter=2026-06-01T00:00:00.000%2B08:00"),
+        "createdBefore=2026-06-07T23:59:59Z",
+        "createdBefore=2026-06-07T23:59:59-07:00",
+      ),
+  };
+  for (const [name, probe] of Object.entries(probes)) {
+    assert.deepEqual(timeErrors(probe(documents.file)), [], name);
+  }
+});
+
+test("rejects a period rule without its timezone clause", () => {
+  assert.deepEqual(
+    timeErrors(replaceOnce(documents.file, " (timestamps with a timezone).", ".")),
+    [TIME_ERRORS.period],
   );
-  assert(result.includes("file-management: search must show a newest-first example with a timezone-qualified createdAfter"));
+});
+
+test("rejects time guidance without the keep-relevance sentence", () => {
+  assert.deepEqual(
+    timeErrors(replaceOnce(documents.file, /Keep relevance\s+order for other questions\. /, "")),
+    [TIME_ERRORS.keep],
+  );
+});
+
+test("rejects a sort rule that says never, drops its condition, or names one direction", () => {
+  const sortSentence = /For the\s+newest or oldest match[\s\S]*?for oldest\s+first\./;
+  const replacements = {
+    never: "Never use `sortBy=createdAt` with `sortOrder=desc` for the newest or `asc` for the oldest.",
+    always: "Always sort with `sortBy=createdAt` and `sortOrder=desc` for newest first or `asc` for oldest first.",
+    "newest only": "For the newest match, sort with `sortBy=createdAt` and `sortOrder=desc`.",
+  };
+  for (const [name, replacement] of Object.entries(replacements)) {
+    assert.deepEqual(timeErrors(replaceOnce(documents.file, sortSentence, replacement)), [TIME_ERRORS.sort], name);
+  }
+});
+
+test("rejects a date-filter example with a raw + offset or no timezone", () => {
+  for (const value of ["2026-06-01T00:00:00+08:00", "2026-06-01", "2026-06-01T00:00:00"]) {
+    assert.deepEqual(
+      timeErrors(replaceOnce(documents.file, "createdAfter=2026-06-01T00:00:00Z", `createdAfter=${value}`)),
+      [TIME_ERRORS.dateExample],
+      value,
+    );
+  }
 });
 
 test("rejects missing short-page cursor continuation guidance", () => {

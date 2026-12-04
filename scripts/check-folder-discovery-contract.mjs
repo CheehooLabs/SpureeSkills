@@ -515,6 +515,65 @@ function validateFolderResponseExample(section, errors) {
   );
 }
 
+// A date filter value an example URL can send: a timezone is required, and a
+// `+` offset must be percent-encoded or the server reads it as a space.
+const URL_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|%2[Bb]\d{2}:\d{2}|-\d{2}:\d{2})$/;
+const NEGATION = /\b(?:never|not|don't|avoid)\b/i;
+
+function validateTimeQuestionGuidance(section, errors) {
+  const paragraph = section.match(/\*\*Questions about time\.\*\*([\s\S]*?)(?:\n\s*\n|$)/)?.[1] ?? "";
+  const sentences = paragraph.trim().split(/(?<=\.)\s+(?=[A-Z])/);
+  const rule = (pattern) =>
+    sentences.find((sentence) => /^For\s/.test(sentence) && pattern.test(sentence) && !NEGATION.test(sentence));
+
+  addError(
+    errors,
+    /Relevance\s+order\s+does\s+not\s+consider\s+dates/.test(paragraph),
+    "file-management: search must say that relevance order does not consider dates",
+  );
+  const sort = rule(/`sortBy=createdAt`/);
+  addError(
+    errors,
+    sort !== undefined &&
+      /\bnewest\b/.test(sort) &&
+      /\boldest\b/.test(sort) &&
+      /`desc`|sortOrder=desc/.test(sort) &&
+      /`asc`|sortOrder=asc/.test(sort),
+    "file-management: search must tell agents to sort by createdAt, desc for newest first or asc for oldest first, for the newest or oldest match",
+  );
+  const period = rule(/`createdAfter`/);
+  addError(
+    errors,
+    period !== undefined &&
+      /`createdBefore`/.test(period) &&
+      /\bfilter/.test(period) &&
+      /\btime\s*zone\b/i.test(period),
+    "file-management: search must tell agents to filter a named period with createdAfter and createdBefore, with a timezone",
+  );
+  addError(
+    errors,
+    /Keep\s+relevance\s+order\s+for\s+other\s+questions/i.test(paragraph),
+    "file-management: search must tell agents to keep relevance order for other questions",
+  );
+
+  const examples = [...section.matchAll(/\/api\/v1\/search\?([^"\s]*)/g)].map(
+    (match) => new Map(match[1].split("&").map((pair) => [pair.split("=")[0], pair.slice(pair.indexOf("=") + 1)])),
+  );
+  addError(
+    errors,
+    examples.some((params) => params.get("sortBy") === "createdAt" && ["asc", "desc"].includes(params.get("sortOrder"))),
+    "file-management: search must show an example sorted by createdAt",
+  );
+  const dated = examples.flatMap((params) =>
+    ["createdAfter", "createdBefore"].filter((name) => params.has(name)).map((name) => params.get(name)),
+  );
+  addError(
+    errors,
+    dated.length > 0 && dated.every((value) => URL_TIMESTAMP.test(value)),
+    "file-management: search must show a date-filter example whose timestamps carry a timezone (Z, %2B or - offset)",
+  );
+}
+
 function validateSearchContract(markdown, errors) {
   const section = getSection(markdown, "GET /v1/search");
   addError(errors, section !== null, "file-management: missing GET /v1/search section");
@@ -673,20 +732,7 @@ function validateSearchContract(markdown, errors) {
     section.includes("/api/v1/search?q=hero&type=file&cursor=<token>"),
     "file-management: next-page example must replay type=file",
   );
-  addError(
-    errors,
-    /Relevance order does not consider dates/.test(section) &&
-      /`sortBy=createdAt&sortOrder=desc`/.test(section) &&
-      /`createdAfter` \/\s+`createdBefore`/.test(section),
-    "file-management: search must tell agents to sort by createdAt and narrow by date for questions about time",
-  );
-  addError(
-    errors,
-    /\/api\/v1\/search\?q=[^"\s]+&sortBy=createdAt&sortOrder=desc&createdAfter=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"/.test(
-      section,
-    ),
-    "file-management: search must show a newest-first example with a timezone-qualified createdAfter",
-  );
+  validateTimeQuestionGuidance(section, errors);
   addError(
     errors,
     /Replay the original `q` and every corpus-shaping filter/.test(section) &&
